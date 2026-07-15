@@ -158,6 +158,21 @@
   .mm-chip.ref { color: var(--warn); border-color: #5a4a2f; }
   @keyframes mmflash { from { background: #3a5a3a; } to { background: var(--panel-2); } }
   tr.mm-flash td { animation: mmflash 0.7s ease-out; }
+  .mm-discarded-group { margin-top: 12px; }
+  .mm-discarded-toggle {
+    background: none; border: none; color: var(--muted); font: inherit; font-size: 11px;
+    text-transform: uppercase; letter-spacing: .5px; cursor: pointer; padding: 4px 0;
+  }
+  .mm-discarded-toggle:hover { color: var(--text); }
+  .mm-discarded-group.collapsed .mm-disc-table,
+  .mm-discarded-group.collapsed .mm-disc-caption { display: none; }
+  .mm-disc-caption {
+    margin: 4px 0 6px; font-size: 11px; line-height: 1.45; color: var(--muted);
+    max-width: 260px; font-style: italic;
+  }
+  table.mm-disc-table { margin-top: 4px; }
+  table.mm-disc-table td { opacity: .4; font-style: italic; }
+  table.mm-disc-table td.mm-oid { font-style: normal; }
   svg#mmArrows {
     position: absolute; inset: 0; width: 100%; height: 100%;
     pointer-events: none; z-index: 0;
@@ -213,7 +228,17 @@
       <div id="mm">
         <svg id="mmArrows"></svg>
         <div class="mm-col names"><h3>Names</h3><table class="mm-table" id="mmNames"></table></div>
-        <div class="mm-col objects"><h3>Objects</h3><table class="mm-table" id="mmObjects"></table></div>
+        <div class="mm-col objects">
+          <h3>Objects</h3>
+          <table class="mm-table" id="mmObjects"></table>
+          <div id="mmDiscarded" class="mm-discarded-group collapsed" style="display:none">
+            <button id="mmDiscardedToggle" class="mm-discarded-toggle"></button>
+            <p class="mm-disc-caption">No live name points at these. Python frees
+              them once nothing refers to them — shown here so you can see what
+              your code created and abandoned.</p>
+            <table class="mm-table mm-disc-table" id="mmDiscardedTable"></table>
+          </div>
+        </div>
       </div>
       <pre id="console"></pre>
     </section>

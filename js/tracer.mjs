@@ -28,13 +28,19 @@
 //     event: "line" | "exception" | "end",
 //     stdout,                     // cumulative — scrubbing backwards just works
 //     frames: [{ name: "module", names: [[name, objId], …] }],   // insertion order
-//     objects: {
+//     objects: {                 // reachable from a live name (or container) NOW
 //       o1: { type: "int", v: "3" },                              // scalar
 //       o2: { type: "list", elems: [{repr:"1"}|{ref:"o3"}, …], trunc: bool },
 //       o4: { type: "dict", entries: [[keyRepr, {repr}|{ref}], …], trunc: bool },
 //     },
+//     discarded: { o0: { type: "int", v: "1" }, … },   // once shown, now unreachable
 //   }],
 // }
+//
+// discarded objects were created and then abandoned by reassignment. They keep
+// their serial ids (never reused) and their last frozen value; the UI shows
+// them greyed-out and collapsible so the "reassignment makes a NEW object and
+// orphans the old one" idea is visible rather than a mysterious gap in ids.
 
 export const TRACE_PY = `
 import sys as _tr_sys, io as _tr_io, json as _tr_json, contextlib as _tr_ctx
@@ -53,6 +59,7 @@ def _tr_run(src, max_steps=500, max_repr=80, max_elems=12):
     glb = {"__name__": "__main__", "__builtins__": __builtins__}
     baseline = set(glb)
     steps, serial, keepalive = [], {}, []
+    seen_rows = {}          # serial -> last reachable snapshot row (accumulates)
     counter = [0]
     truncated = [False]
     error = [None]
@@ -107,10 +114,17 @@ def _tr_run(src, max_steps=500, max_repr=80, max_elems=12):
             if k in baseline or k.startswith("_"):
                 continue
             names.append([k, _snap_obj(v, objects)])
+        # Anything we've ever shown but that no live name (or container) reaches
+        # now is DISCARDED: created, then abandoned by reassignment. Its last
+        # reachable value is frozen (immutables can't change; an unreferenced
+        # mutable can't be mutated), so the stored row stays correct.
+        for s, row in objects.items():
+            seen_rows[s] = row
+        discarded = {s: row for s, row in seen_rows.items() if s not in objects}
         steps.append({"i": len(steps), "line": line, "event": event,
                       "stdout": buf.getvalue(),
                       "frames": [{"name": "module", "names": names}],
-                      "objects": objects})
+                      "objects": objects, "discarded": discarded})
 
     def _tracer(frame, event, arg):
         if frame.f_code.co_filename != "<lesson>":

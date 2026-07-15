@@ -112,6 +112,35 @@ test("function def + call appear as module-level steps only", { skip: !python },
   assert.ok(names.f, "the function object gets a row too");
 });
 
+test("reassigned-away objects become discarded, ids never reused", { skip: !python }, () => {
+  const t = trace("x = 1\ny = 2\nx = y\nx = x + y\ny += x\nx *= y\n");
+  const last = t.steps.at(-1);
+  const names = Object.fromEntries(last.frames[0].names);
+  // final live objects
+  assert.deepEqual(last.objects[names.x], { type: "int", v: "24" });
+  assert.deepEqual(last.objects[names.y], { type: "int", v: "6" });
+  // the three abandoned ints show up as discarded, with their frozen values
+  const disc = Object.values(last.discarded).map((o) => o.v).sort();
+  assert.deepEqual(disc, ["1", "2", "4"]);
+  // discarded ids are disjoint from live ids (never reused)
+  const liveIds = new Set(Object.keys(last.objects));
+  assert.ok(Object.keys(last.discarded).every((id) => !liveIds.has(id)));
+});
+
+test("discarded is empty when nothing is abandoned", { skip: !python }, () => {
+  const t = trace("a = 1\nb = 2\n");
+  assert.deepEqual(t.steps.at(-1).discarded, {});
+});
+
+test("a re-referenced object leaves the discarded set", { skip: !python }, () => {
+  // int 1 is abandoned at line 2, then referenced again at line 3
+  const t = trace("x = 1\nx = 2\ny = 1\n");
+  const last = t.steps.at(-1);
+  const names = Object.fromEntries(last.frames[0].names);
+  assert.equal(last.objects[names.y].v, "1");     // int 1 is live again via y
+  assert.equal(names.y in last.discarded, false); // and NOT in discarded
+});
+
 test("underscore names and baseline builtins are hidden", { skip: !python }, () => {
   const t = trace("_secret = 1\nvisible = 2\n");
   const names = t.steps.at(-1).frames[0].names.map(([n]) => n);

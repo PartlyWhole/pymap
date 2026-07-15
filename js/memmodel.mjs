@@ -10,14 +10,29 @@
 // nodes mean CSS transitions/FLIP animation come free later, and changed rows
 // can flash. Arrows are redrawn on rAF after every render and on resize.
 
-export function createMemoryModel({ root, namesTable, objectsTable, svg }) {
+export function createMemoryModel({ root, namesTable, objectsTable, svg,
+                                    discardedTable, discardedGroup, discardedToggle }) {
   const nameRows = new Map();    // name -> tr
-  const objRows = new Map();     // oid  -> tr
+  const objRows = new Map();     // oid  -> tr  (reachable)
+  const discRows = new Map();    // oid  -> tr  (discarded)
   const rowSig = new Map();      // key  -> serialized content (for change flash)
   let lastStep = null;
+  let collapsed = true;          // discarded group starts collapsed; user-controlled
+
+  let discCount = 0;             // remembered so the toggle can relabel without a re-render
 
   const ro = new ResizeObserver(() => { if (lastStep) drawArrows(lastStep); });
   ro.observe(root);
+
+  discardedToggle?.addEventListener("click", () => {
+    collapsed = !collapsed;
+    applyCollapse();
+    if (lastStep) requestAnimationFrame(() => drawArrows(lastStep));
+  });
+  function applyCollapse() {
+    discardedGroup?.classList.toggle("collapsed", collapsed);
+    if (discardedToggle) discardedToggle.textContent = `${collapsed ? "▸" : "▾"} unreferenced (${discCount})`;
+  }
 
   function chip(elem) {
     const s = document.createElement("span");
@@ -87,7 +102,9 @@ export function createMemoryModel({ root, namesTable, objectsTable, svg }) {
       nameRows,
       () => {
         const tr = document.createElement("tr");
-        tr.innerHTML = `<td class="mm-name"></td><td class="mm-anchor">→</td>`;
+        // The blue SVG arrow (drawn in drawArrows) IS the "points to" mark; the
+        // anchor cell is just its launch point, deliberately empty.
+        tr.innerHTML = `<td class="mm-name"></td><td class="mm-anchor"></td>`;
         return tr;
       },
       (name, tr) => {
@@ -98,25 +115,31 @@ export function createMemoryModel({ root, namesTable, objectsTable, svg }) {
       },
     );
 
-    const oidOrder = Object.keys(objects);
-    reconcile(
-      objectsTable,
-      oidOrder,
-      objRows,
-      () => {
-        const tr = document.createElement("tr");
-        tr.innerHTML = `<td class="mm-oid"></td><td class="mm-type"></td><td class="mm-value"></td>`;
-        return tr;
-      },
-      (oid, tr) => {
-        const o = objects[oid];
-        tr.dataset.oid = oid;
-        tr.children[0].textContent = oid;
-        tr.children[1].textContent = o.type;
-        fillValueCell(tr.children[2], o);
-        return JSON.stringify(o);
-      },
-    );
+    const buildObjRow = () => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td class="mm-oid"></td><td class="mm-type"></td><td class="mm-value"></td>`;
+      return tr;
+    };
+    const updateObjRow = (source) => (oid, tr) => {
+      const o = source[oid];
+      tr.dataset.oid = oid;
+      tr.children[0].textContent = oid;
+      tr.children[1].textContent = o.type;
+      fillValueCell(tr.children[2], o);
+      return JSON.stringify(o);
+    };
+
+    reconcile(objectsTable, Object.keys(objects), objRows, buildObjRow, updateObjRow(objects));
+
+    // discarded: once shown, now unreachable. Greyed-out, collapsible, no arrows.
+    const discarded = step.discarded || {};
+    const discKeys = Object.keys(discarded);
+    if (discardedGroup) {
+      discCount = discKeys.length;
+      discardedGroup.style.display = discCount ? "" : "none";
+      applyCollapse();
+      reconcile(discardedTable, discKeys, discRows, buildObjRow, updateObjRow(discarded));
+    }
 
     requestAnimationFrame(() => drawArrows(step));
   }
@@ -155,8 +178,8 @@ export function createMemoryModel({ root, namesTable, objectsTable, svg }) {
     for (const [, tr] of nameRows) {
       const to = objTarget(tr.dataset.target);
       if (!to) continue;
-      const a = tr.children[1].getBoundingClientRect();
-      draw({ x: a.right + ox - 4, y: a.top + oy + a.height / 2 }, to, "");
+      const a = tr.children[1].getBoundingClientRect();   // start just after the name
+      draw({ x: a.left + ox + 2, y: a.top + oy + a.height / 2 }, to, "");
     }
     for (const [, tr] of objRows) {
       for (const chipEl of tr.querySelectorAll(".mm-chip.ref")) {
@@ -170,8 +193,10 @@ export function createMemoryModel({ root, namesTable, objectsTable, svg }) {
 
   function clear() {
     lastStep = null;
-    nameRows.clear(); objRows.clear(); rowSig.clear();
+    nameRows.clear(); objRows.clear(); discRows.clear(); rowSig.clear();
     namesTable.textContent = ""; objectsTable.textContent = ""; svg.textContent = "";
+    if (discardedTable) discardedTable.textContent = "";
+    if (discardedGroup) discardedGroup.style.display = "none";
   }
 
   return { render, clear };

@@ -21,6 +21,8 @@ const el = {
   editorHost: $("editorHost"),
   stage: $("stage"), mm: $("mm"), console: $("console"), canvas: $("canvas"),
   mmNames: $("mmNames"), mmObjects: $("mmObjects"), mmArrows: $("mmArrows"),
+  mmDiscarded: $("mmDiscarded"), mmDiscardedTable: $("mmDiscardedTable"),
+  mmDiscardedToggle: $("mmDiscardedToggle"),
   banner: $("banner"),
 };
 
@@ -65,6 +67,8 @@ function invalidatePlayback() {
 
 const memmodel = createMemoryModel({
   root: el.mm, namesTable: el.mmNames, objectsTable: el.mmObjects, svg: el.mmArrows,
+  discardedTable: el.mmDiscardedTable, discardedGroup: el.mmDiscarded,
+  discardedToggle: el.mmDiscardedToggle,
 });
 
 const runtime = createRuntime({
